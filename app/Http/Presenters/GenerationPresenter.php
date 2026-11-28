@@ -5,7 +5,6 @@ namespace App\Http\Presenters;
 use App\Enums\GenerationStatus;
 use App\Models\Generation;
 use App\Support\Money;
-use Illuminate\Support\Facades\Storage;
 
 /** Shapes a generation for the Vue pages. Money leaves the server already formatted, never as a float. */
 class GenerationPresenter
@@ -53,16 +52,12 @@ class GenerationPresenter
         };
     }
 
+    /** Always our own route: works for private buckets and only serves the owner. */
     private static function imageSrc(Generation $generation): ?string
     {
-        if ($generation->image_path !== null) {
-            return Storage::disk(config('services.pixelforge.images_disk'))->url($generation->image_path);
-        }
+        $stored = $generation->image_path !== null;
+        $pixelforgeUrlValid = $generation->image_url !== null && ! $generation->image_url_expires_at?->isPast();
 
-        if ($generation->image_url !== null && ! $generation->image_url_expires_at?->isPast()) {
-            return $generation->image_url;
-        }
-
-        return null;
+        return $stored || $pixelforgeUrlValid ? route('generations.image', $generation->uuid) : null;
     }
 }

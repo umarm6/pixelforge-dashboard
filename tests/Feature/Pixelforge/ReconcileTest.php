@@ -87,3 +87,51 @@ it('flags a stored charge that does not match the math', function () {
 
     $this->artisan("pixelforge:explain-cost {$generation->uuid} --offline")->assertFailed();
 });
+
+describe('serving images', function () {
+    it('serves the stored image to its owner from the configured disk', function () {
+        Storage::fake('public');
+        $generation = createGeneration();
+        postWebhook(webhookEvent(remoteGeneration($generation, 'succeeded')));
+        Storage::disk('public')->put("generations/{$generation->uuid}.png", 'PNGDATA');
+        $generation->forceFill(['image_path' => "generations/{$generation->uuid}.png"])->save();
+
+        $this->actingAs($generation->user)->get("/generations/{$generation->uuid}/image")
+            ->assertOk()
+            ->assertHeader('Content-Type', 'image/png');
+    });
+
+    it('hides images from other users', function () {
+        $generation = createGeneration();
+        postWebhook(webhookEvent(remoteGeneration($generation, 'succeeded')));
+
+        $this->get("/generations/{$generation->uuid}/image")->assertRedirect('/login');
+        $this->actingAs(userWithCredits())->get("/generations/{$generation->uuid}/image")->assertNotFound();
+    });
+
+    it('falls back to the Pixelforge URL while it is valid (e.g. the stored file was lost)', function () {
+        Storage::fake('public');
+        $generation = createGeneration();
+        postWebhook(webhookEvent(remoteGeneration($generation, 'succeeded')));
+        $generation->forceFill(['image_path' => 'generations/missing.png'])->save();
+
+        $this->actingAs($generation->user)->get("/generations/{$generation->uuid}/image")
+            ->assertRedirect($generation->fresh()->image_url);
+    });
+
+    it('returns 404 once the Pixelforge URL expired and nothing was stored', function () {
+        Storage::fake('public');
+        $generation = createGeneration();
+        postWebhook(webhookEvent(remoteGeneration($generation, 'succeeded', ['image_url_expires_at' => now()->subMinute()->toIso8601ZuluString()])));
+
+        $this->actingAs($generation->user)->get("/generations/{$generation->uuid}/image")->assertNotFound();
+    });
+
+    it('points the history page at the app route, never at /storage', function () {
+        $generation = createGeneration();
+        postWebhook(webhookEvent(remoteGeneration($generation, 'succeeded')));
+
+        $this->actingAs($generation->user)->get('/history')->assertInertia(fn ($page) => $page
+            ->where('generations.data.0.image_src', route('generations.image', $generation->uuid)));
+    });
+});

@@ -4,6 +4,7 @@ use App\Http\Controllers\AdminReportController;
 use App\Http\Controllers\CreditPurchaseController;
 use App\Http\Controllers\GenerationController;
 use App\Http\Controllers\GenerationEstimateController;
+use App\Http\Controllers\GenerationImageController;
 use App\Http\Controllers\ProfileController;
 use Illuminate\Support\Facades\Route;
 
@@ -19,6 +20,7 @@ Route::middleware('auth')->group(function () {
         ->middleware('throttle:20,1')
         ->name('generations.store');
     Route::get('/history', [GenerationController::class, 'index'])->name('generations.index');
+    Route::get('/generations/{generation:uuid}/image', GenerationImageController::class)->name('generations.image');
 
     Route::post('/credits', CreditPurchaseController::class)->middleware('throttle:10,1')->name('credits.purchase');
 
